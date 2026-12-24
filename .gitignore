@@ -1,0 +1,18 @@
+target/
+!.mvn/wrapper/maven-wrapper.properties
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/
+
+# OS
+.DS_Store
+
+# Local secrets / runtime artifacts
+.env
+*.log
+pgdata/

@@ -1,0 +1,13 @@
+# ---------------------------------------------------------------------------
+# "release" profile — deployment configuration, layered on top of
+# application.yml. The database connection and everything else still come
+# from the DB_* / SERVER_PORT environment variables defined there.
+#
+# The one deliberate difference: NO fallback for the JWT secret. Without
+# JWT_SECRET in the environment the application fails to start (placeholder
+# resolution error) instead of silently signing tokens with a development
+# key.
+# ---------------------------------------------------------------------------
+app:
+  jwt:
+    secret: ${JWT_SECRET}

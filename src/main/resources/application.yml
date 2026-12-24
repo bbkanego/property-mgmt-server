@@ -1,0 +1,71 @@
+# ---------------------------------------------------------------------------
+# Property Management Server — parent (default) configuration.
+#
+# Profile-specific files layer on top of this one:
+#   application-local.yml   — this machine's scratch setup (PG :5433, dev secrets)
+#   application-release.yml — deployment; refuses to start without JWT_SECRET
+#
+# Every value can still be overridden with an environment variable (see the
+# name in ${VAR:default} form): OS environment outranks profile files, so
+# explicit DB_* / SERVER_PORT settings always win. The database itself is
+# created from db/schema.sql and populated from db/data.sql — this
+# application never migrates it.
+# ---------------------------------------------------------------------------
+server:
+  port: ${SERVER_PORT:8080}
+  servlet:
+    # Every endpoint is served under this prefix: /propmax/api/...,
+    # /propmax/swagger-ui.html. JwtAuthenticationFilter matches on the
+    # context-path-free servlet path, so its rules work regardless of
+    # this value.
+    context-path: ${SERVER_CONTEXT_PATH:/propmax}
+
+spring:
+  application:
+    name: property-management-server
+
+  # PostgreSQL connection. currentSchema (not "schema", which the driver
+  # silently ignores) pins the connection's search_path so the unqualified
+  # @Table names resolve. DB_USER/DB_PASSWORD have no defaults on purpose —
+  # the parent config never guesses credentials.
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:seerworksdb}?currentSchema=property_management
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:10}
+      pool-name: property-management-pool
+
+  # Hibernate validates the entity model against the existing schema at
+  # startup ("validate"); schema changes go through db/schema.sql.
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: true
+
+logging:
+  # Logback configuration lives in src/main/resources/logback-spring.xml:
+  # every profile logs to the console; the "local" profile additionally
+  # writes rolling debug logs to ~/app-logs/spring/property-management-server.
+  level:
+    # Uncomment to see generated SQL during development.
+    # org.hibernate.SQL: debug
+    com.propertymanagement.server: ${LOG_LEVEL:info}
+
+app:
+  # JWT signing/verification. HS256 requires a secret of at least 32 bytes;
+  # the default is a development placeholder. The "release" profile drops
+  # this fallback (see application-release.yml) so production cannot boot
+  # without a real secret.
+  jwt:
+    secret: ${JWT_SECRET:dev-only-secret-change-me-in-production}
+    issuer: ${JWT_ISSUER:property-management-server}
+    audience: ${JWT_AUDIENCE:property-management-client}
+    ttl-seconds: ${JWT_TTL_SECONDS:3600}
+  cors:
+    # Origins allowed to call this server directly (Angular dev server and the
+    # local BFF proxy). Normally the browser only talks to the BFF on :3000.
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:4200}

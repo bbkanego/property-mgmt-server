@@ -1,0 +1,46 @@
+# ---------------------------------------------------------------------------
+# "local" profile — this machine's scratch setup, layered on top of
+# application.yml. Every value below still honors its environment variable
+# (OS environment outranks profile files), so explicit DB_*/SERVER_PORT
+# settings win over the defaults here.
+#
+# Run with:
+#   java -jar target/property-management-server-0.1.0-SNAPSHOT.jar \
+#     --spring.profiles.active=local
+#
+# logback-spring.xml keys its rolling debug-log file off this same profile:
+#   ~/app-logs/spring/property-management-server/app-debug.log
+# ---------------------------------------------------------------------------
+server:
+  port: ${SERVER_PORT:8081}
+
+spring:
+  # Scratch PostgreSQL cluster on port 5433 (data dir /tmp/opencode/pgdata),
+  # database property_management, schema property_management.
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5433}/${DB_NAME:property_management}?currentSchema=property_management
+    # Generic placeholders so nothing machine-specific is committed; override
+    # with DB_USER / DB_PASSWORD env vars to point at your own cluster.
+    username: ${DB_USER:testDbUser}
+    password: ${DB_PASSWORD:testDbPassword}
+  # Hibernate validates the entity model against the existing schema at
+  # startup ("validate"); schema changes go through db/schema.sql.
+  jpa:
+    hibernate:
+      ddl-auto: ${DB_DDL_MODE:validate}
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: true
+
+logging:
+  # Default the app package to debug so the rolling file captures app-level
+  # detail (the console stays at INFO via logback's threshold filter).
+  level:
+    com.propertymanagement.server: ${LOG_LEVEL:debug}
+
+app:
+  jwt:
+    # Development placeholder only — never use outside this machine.
+    # 32+ characters so JwtService's HS256 guard accepts it.
+    secret: ${JWT_SECRET:local-dev-jwt-secret-do-not-use-elsewhere}

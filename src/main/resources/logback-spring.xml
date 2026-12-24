@@ -1,0 +1,62 @@
+<configuration>
+    <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+
+    <!--  Log folder, same convention as the other Spring apps on this machine:
+          ~/app-logs/spring/<app-name>/app-debug.log  -->
+    <property name="LOG_PATH" value="${user.home}/app-logs/spring/property-management-server"/>
+
+    <!--  You can override this to have a custom pattern  -->
+    <property name="CONSOLE_LOG_PATTERN"
+              value="%clr(%d{yyyy-MM-dd HH:mm:ss.SSS}){faint} %clr(${LOG_LEVEL_PATTERN:-%5p}) %clr(${PID:- }){magenta} %clr(---){faint} %clr([%15.15t]){faint} %clr(%-40.40logger{39}){cyan} %clr(:){faint} %m%n${LOG_EXCEPTION_CONVERSION_WORD:-%wEx}"/>
+
+    <!--  Appender to log to console (all profiles)  -->
+    <appender name="console" class="ch.qos.logback.core.ConsoleAppender">
+        <filter class="ch.qos.logback.classic.filter.ThresholdFilter">
+            <!--  Minimum logging level to be presented in the console logs. So even if at ROOT level
+                the level is DEBUG, the console will always print INFO.
+             -->
+            <level>INFO</level>
+        </filter>
+        <encoder>
+            <pattern>${CONSOLE_LOG_PATTERN}</pattern>
+            <charset>utf8</charset>
+        </encoder>
+    </appender>
+
+    <!--  "local" profile only: rolling debug log file.
+          Daily rollover, 30 days of history kept.  -->
+    <springProfile name="local">
+        <appender name="flatfile" class="ch.qos.logback.core.rolling.RollingFileAppender">
+            <file>${LOG_PATH}/app-debug.log</file>
+
+            <rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
+                <fileNamePattern>${LOG_PATH}/app-debug.log.%d{yyyy-MM-dd}.log</fileNamePattern>
+                <maxHistory>30</maxHistory>
+            </rollingPolicy>
+
+            <encoder>
+                <pattern>${CONSOLE_LOG_PATTERN}</pattern>
+                <charset>utf8</charset>
+            </encoder>
+        </appender>
+
+        <root level="DEBUG">
+            <appender-ref ref="console"/>
+            <appender-ref ref="flatfile"/>
+        </root>
+    </springProfile>
+
+    <!--  Any other profile: console only  -->
+    <springProfile name="!local">
+        <root level="DEBUG">
+            <appender-ref ref="console"/>
+        </root>
+    </springProfile>
+
+    <!-- Silence Spring Boot's auto-configuration spam -->
+    <logger name="org.springframework.boot.autoconfigure" level="INFO"/>
+    <logger name="org.springframework.core.env" level="WARN"/>
+    <logger name="org.springframework.beans" level="WARN"/>
+    <logger name="org.hibernate" level="WARN"/>
+
+</configuration>
