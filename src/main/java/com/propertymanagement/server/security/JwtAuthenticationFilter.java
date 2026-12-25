@@ -38,6 +38,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
  *
  * Public endpoints (no token required):
  *   - POST /api/auth/login
+ *   - POST /api/auth/register
  *   - GET  /api/health
  */
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
@@ -46,7 +47,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     public static final String CLAIMS_ATTRIBUTE = "jwt.claims";
 
     private static final String API_PREFIX = "/api/";
-    private static final Set<String> PUBLIC_PATHS = Set.of("/api/auth/login", "/api/health");
+    private static final Set<String> PUBLIC_PATHS =
+            Set.of("/api/auth/login", "/api/auth/register", "/api/health");
 
     private final JwtService jwtService;
     private final ObjectMapper objectMapper;

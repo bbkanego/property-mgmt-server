@@ -82,6 +82,19 @@ class JwtAuthenticationFilterTest {
     }
 
     @Test
+    void registerEndpointNeedsNoToken() throws Exception {
+        // Regression guard: SecurityConfig permits this path, but the filter
+        // runs before the chain's authorization decisions — if the path were
+        // missing from PUBLIC_PATHS, registration would 401 before ever
+        // reaching the controller.
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/auth/register");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        filter.doFilter(request, response, (req, res) -> chainInvoked.set(true));
+
+        assertThat(chainInvoked).isTrue();
+    }
+
+    @Test
     void protectedEndpointWithoutTokenIsUnauthorized() throws Exception {
         MockHttpServletResponse response = run("/api/me", null);
 
