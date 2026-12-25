@@ -51,7 +51,10 @@ CREATE INDEX IF NOT EXISTS idx_applications_applicant_user
 SELECT setval(pg_get_serial_sequence('property_management.users', 'id'),
               (SELECT COALESCE(MAX(id), 1) FROM property_management.users));
 
+-- created_at/updated_at omitted on purpose: the columns default to now().
 INSERT INTO property_management.users (username, email, password_hash, role)
 SELECT 'applicant', 'applicant@propmax.example.com',
        '$2a$10$RRug8KoyO.kLZrhPjyHYOukbaj1wPAZxAo/mriF.olqz380oaVJwS', 'APPLICANT'
 WHERE NOT EXISTS (SELECT 1 FROM property_management.users WHERE username = 'applicant');
+
+
