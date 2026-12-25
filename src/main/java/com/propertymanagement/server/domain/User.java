@@ -7,8 +7,9 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 
 /**
- * A registered account. Rows are created by db/data.sql (or a future
- * registration endpoint); the login endpoint only verifies against them.
+ * A registered account. Rows are created by db/data.sql (staff accounts) or
+ * POST /api/auth/register (self-service applicant accounts); the login
+ * endpoint only verifies against them.
  *
  * passwordHash stores a BCrypt hash (see support/PasswordHashGenerator) —
  * never the plaintext password. role decides what the account may do

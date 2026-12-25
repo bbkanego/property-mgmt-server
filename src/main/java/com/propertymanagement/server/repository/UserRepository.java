@@ -9,4 +9,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     /** Exact (case-sensitive) username lookup used by the login flow. */
     Optional<User> findByUsername(String username);
+
+    /** Uniqueness pre-check for self-service registration (email column is unique). */
+    boolean existsByEmail(String email);
 }

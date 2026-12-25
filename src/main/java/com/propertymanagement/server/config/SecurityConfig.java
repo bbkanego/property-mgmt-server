@@ -26,8 +26,9 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
  * controllers/services); the chain itself only separates public endpoints
  * from everything else:
  *
- *   - public: POST /api/auth/login, GET /api/health, the springdoc docs
- *     (served outside the /api/** prefix, so they must be listed explicitly)
+ *   - public: POST /api/auth/login, POST /api/auth/register, GET /api/health,
+ *     the springdoc docs (served outside the /api/** prefix, so they must be
+ *     listed explicitly)
  *   - /api/**: any authenticated principal
  *   - anything else: permitted (no handlers exist outside /api and the docs)
  *
@@ -56,7 +57,7 @@ public class SecurityConfig {
                 .cors(Customizer.withDefaults())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/api/auth/login", "/api/health").permitAll()
+                        .requestMatchers("/api/auth/login", "/api/auth/register", "/api/health").permitAll()
                         .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
                         .requestMatchers("/api/**").authenticated()
                         .anyRequest().permitAll())

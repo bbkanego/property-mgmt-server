@@ -1,10 +1,9 @@
 package com.propertymanagement.server.web;
 
-import com.propertymanagement.server.exception.InvalidCredentialsException;
-import com.propertymanagement.server.security.JwtValidationException;
 import com.propertymanagement.server.service.AuthService;
 import com.propertymanagement.server.web.dto.LoginRequest;
 import com.propertymanagement.server.web.dto.LoginResponse;
+import com.propertymanagement.server.web.dto.RegisterRequest;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -18,9 +17,14 @@ import org.springframework.web.bind.annotation.RestController;
  * and returns a signed JWT (HS256) that the client sends back as
  * "Authorization: Bearer <token>" on every protected call.
  *
- * Provisioning note: this is the stand-in for the real OAuth
- * authorization-code flow. When the identity provider lands, this endpoint
- * becomes the token-exchange point (the client redirects to the provider and
+ * POST /api/auth/register — self-service account creation for new
+ * applicants: always creates an APPLICANT-role account (staff roles stay
+ * administrator-provisioned) and returns a token for it, so the client can
+ * sign the new user in and drop them straight into the application flow.
+ *
+ * Provisioning note: both endpoints are the stand-in for the real OAuth
+ * authorization-code flow. When the identity provider lands, these become
+ * the token-exchange points (the client redirects to the provider and
  * exchanges the authorization code here); the request/response shapes below
  * can stay as they are.
  */
@@ -37,5 +41,10 @@ public class AuthController {
     @PostMapping("/login")
     public LoginResponse login(@Valid @RequestBody LoginRequest request) {
         return authService.login(request);
+    }
+
+    @PostMapping("/register")
+    public LoginResponse register(@Valid @RequestBody RegisterRequest request) {
+        return authService.register(request);
     }
 }
