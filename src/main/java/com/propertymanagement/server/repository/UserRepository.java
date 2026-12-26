@@ -12,4 +12,10 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     /** Uniqueness pre-check for self-service registration (email column is unique). */
     boolean existsByEmail(String email);
+
+    /**
+     * Case-insensitive email lookup used by Google sign-in: Google reports
+     * addresses lower-cased, while stored addresses may differ in case.
+     */
+    Optional<User> findByEmailIgnoreCase(String email);
 }

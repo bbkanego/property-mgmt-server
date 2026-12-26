@@ -69,3 +69,18 @@ app:
     # Origins allowed to call this server directly (Angular dev server and the
     # local BFF proxy). Normally the browser only talks to the BFF on :3000.
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:4200}
+  # Google OAuth ("Sign in with Google", authorization-code flow — see
+  # GoogleAuthService). The client id/secret come from a Google Cloud Console
+  # OAuth client and are supplied via environment variables; they are never
+  # committed. Without them the endpoints report "not configured" (400) and
+  # password login remains the only way in. redirectUri must be registered
+  # verbatim in the Google client and is where the browser lands with
+  # ?code&state. The endpoint URIs default to Google's production endpoints
+  # but stay overridable for tests/mocks.
+  google:
+    client-id: ${GOOGLE_CLIENT_ID:}
+    client-secret: ${GOOGLE_CLIENT_SECRET:}
+    redirect-uri: ${GOOGLE_REDIRECT_URI:http://localhost:4300/auth/google/callback}
+    authorization-uri: ${GOOGLE_AUTHORIZATION_URI:https://accounts.google.com/o/oauth2/v2/auth}
+    token-uri: ${GOOGLE_TOKEN_URI:https://oauth2.googleapis.com/token}
+    user-info-uri: ${GOOGLE_USERINFO_URI:https://www.googleapis.com/oauth2/v3/userinfo}

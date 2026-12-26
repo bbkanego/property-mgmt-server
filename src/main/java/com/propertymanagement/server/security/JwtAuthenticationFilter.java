@@ -48,7 +48,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private static final String API_PREFIX = "/api/";
     private static final Set<String> PUBLIC_PATHS =
-            Set.of("/api/auth/login", "/api/auth/register", "/api/health");
+            Set.of("/api/auth/login", "/api/auth/register",
+                    "/api/auth/google/authorize", "/api/auth/google/callback",
+                    "/api/health");
 
     private final JwtService jwtService;
     private final ObjectMapper objectMapper;

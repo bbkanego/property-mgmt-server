@@ -95,6 +95,26 @@ class JwtAuthenticationFilterTest {
     }
 
     @Test
+    void googleEndpointsNeedNoToken() throws Exception {
+        // Regression guard (same class of bug as registerEndpointNeedsNoToken):
+        // SecurityConfig permits the Google sign-in paths, but the filter runs
+        // first — without PUBLIC_PATHS entries the authorize/callback calls
+        // would 401 before reaching GoogleAuthController, and no unauthenticated
+        // browser could ever complete the flow.
+        MockHttpServletRequest authorize = new MockHttpServletRequest("GET", "/api/auth/google/authorize");
+        MockHttpServletResponse authorizeResponse = new MockHttpServletResponse();
+        filter.doFilter(authorize, authorizeResponse, (req, res) -> chainInvoked.set(true));
+        assertThat(chainInvoked).isTrue();
+
+        // The callback carries a body but must also pass unauthenticated.
+        chainInvoked.set(false);
+        MockHttpServletRequest callback = new MockHttpServletRequest("POST", "/api/auth/google/callback");
+        MockHttpServletResponse callbackResponse = new MockHttpServletResponse();
+        filter.doFilter(callback, callbackResponse, (req, res) -> chainInvoked.set(true));
+        assertThat(chainInvoked).isTrue();
+    }
+
+    @Test
     void protectedEndpointWithoutTokenIsUnauthorized() throws Exception {
         MockHttpServletResponse response = run("/api/me", null);
 
