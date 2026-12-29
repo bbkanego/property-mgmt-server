@@ -44,8 +44,9 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 /**
- * The application pipeline: filing records contact details only (no Tenant
- * row until approval), screening moves are guarded against terminal
+ * The application pipeline: filing records contact + intake details (move-in
+ * date, household, employment, emergency contact — no Tenant row until
+ * approval), screening moves are guarded against terminal
  * applications — and against a bare APPROVED flip, which would skip the
  * Tenant/Lease/deposit transaction — and approve() is the atomic conversion
  * of an applicant into tenant + lease + deposit charge + occupied unit.
@@ -115,7 +116,9 @@ class ApplicationServiceTest {
         // Manager filing on behalf: no user link — the applicant stays
         // contact details only.
         ApplicationResponse response = service().create(new CreateApplicationRequest(
-                1L, "Jordan Reyes", "jordan@example.com", "555-0100"), claims("MANAGER", "2"));
+                1L, "Jordan Reyes", "jordan@example.com", "555-0100",
+                null, null, null, null, null, null, null, null, null),
+                claims("MANAGER", "2"));
 
         ArgumentCaptor<Application> saved = ArgumentCaptor.forClass(Application.class);
         verify(applicationRepository).save(saved.capture());
@@ -132,6 +135,39 @@ class ApplicationServiceTest {
     }
 
     @Test
+    void createStoresIntakeDetails() {
+        Unit unit = vacantUnit();
+        when(unitRepository.findById(1L)).thenReturn(Optional.of(unit));
+        when(applicationRepository.save(any(Application.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        // Filing carries the intake groups: move-in date, household,
+        // employment, emergency contact.
+        ApplicationResponse response = service().create(new CreateApplicationRequest(
+                1L, "Jordan Reyes", null, null,
+                LocalDate.of(2027, 1, 15), 2, 1, 1,
+                "Acme Logistics", new BigDecimal("72000.00"),
+                "Priya Reyes", "sister", "555-0111"), claims("MANAGER", "2"));
+
+        ArgumentCaptor<Application> saved = ArgumentCaptor.forClass(Application.class);
+        verify(applicationRepository).save(saved.capture());
+        assertThat(saved.getValue().getDesiredMoveInDate()).isEqualTo(LocalDate.of(2027, 1, 15));
+        assertThat(saved.getValue().getHouseholdAdults()).isEqualTo(2);
+        assertThat(saved.getValue().getHouseholdChildren()).isEqualTo(1);
+        assertThat(saved.getValue().getHouseholdPets()).isEqualTo(1);
+        assertThat(saved.getValue().getEmployer()).isEqualTo("Acme Logistics");
+        assertThat(saved.getValue().getAnnualIncome()).isEqualByComparingTo("72000.00");
+        assertThat(saved.getValue().getEmergencyContactName()).isEqualTo("Priya Reyes");
+        assertThat(saved.getValue().getEmergencyContactRelationship()).isEqualTo("sister");
+        assertThat(saved.getValue().getEmergencyContactPhone()).isEqualTo("555-0111");
+        // …and they come back on the response.
+        assertThat(response.desiredMoveInDate()).isEqualTo(LocalDate.of(2027, 1, 15));
+        assertThat(response.householdAdults()).isEqualTo(2);
+        assertThat(response.employer()).isEqualTo("Acme Logistics");
+        assertThat(response.annualIncome()).isEqualByComparingTo("72000.00");
+        assertThat(response.emergencyContactName()).isEqualTo("Priya Reyes");
+    }
+
+    @Test
     void createByApplicantLinksFilingToTheCaller() {
         Unit unit = vacantUnit();
         User me = applicantUser(4L);
@@ -140,7 +176,9 @@ class ApplicationServiceTest {
         when(applicationRepository.save(any(Application.class))).thenAnswer(inv -> inv.getArgument(0));
 
         service().create(new CreateApplicationRequest(
-                1L, "Jordan Reyes", "jordan@example.com", "555-0100"), claims("APPLICANT", "4"));
+                1L, "Jordan Reyes", "jordan@example.com", "555-0100",
+                null, null, null, null, null, null, null, null, null),
+                claims("APPLICANT", "4"));
 
         ArgumentCaptor<Application> saved = ArgumentCaptor.forClass(Application.class);
         verify(applicationRepository).save(saved.capture());
@@ -154,7 +192,9 @@ class ApplicationServiceTest {
         when(userRepository.findById(99L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service().create(new CreateApplicationRequest(
-                1L, "Jordan Reyes", null, null), claims("APPLICANT", "99")))
+                1L, "Jordan Reyes", null, null,
+                null, null, null, null, null, null, null, null, null),
+                claims("APPLICANT", "99")))
                 .isInstanceOf(NotFoundException.class)
                 .hasMessageContaining("User 99 not found");
         verify(applicationRepository, never()).save(any(Application.class));
@@ -164,7 +204,9 @@ class ApplicationServiceTest {
     void createWithUnknownUnitNotFound() {
         when(unitRepository.findById(99L)).thenReturn(Optional.empty());
         assertThatThrownBy(() -> service().create(new CreateApplicationRequest(
-                99L, "Jordan Reyes", null, null), claims("MANAGER", "2")))
+                99L, "Jordan Reyes", null, null,
+                null, null, null, null, null, null, null, null, null),
+                claims("MANAGER", "2")))
                 .isInstanceOf(NotFoundException.class)
                 .hasMessageContaining("Unit 99 not found");
     }

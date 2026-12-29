@@ -297,20 +297,38 @@ CREATE INDEX idx_expenses_work_order ON property_management.expenses (work_order
 -- made on behalf of a prospect without an account.
 -- ---------------------------------------------------------------------------
 CREATE TABLE property_management.applications (
-    id                BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    unit_id           BIGINT       NOT NULL REFERENCES property_management.units (id),
-    applicant_user_id BIGINT       REFERENCES property_management.users (id),
-    applicant_name    VARCHAR(125) NOT NULL,
-    applicant_email   VARCHAR(255),
-    applicant_phone   VARCHAR(32),
-    status            VARCHAR(16)  NOT NULL DEFAULT 'SUBMITTED'
-                      CHECK (status IN ('SUBMITTED', 'SCREENING', 'APPROVED', 'REJECTED', 'WITHDRAWN')),
-    created_at        TIMESTAMPTZ  NOT NULL DEFAULT now(),
-    updated_at        TIMESTAMPTZ  NOT NULL DEFAULT now()
+    id                          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    unit_id                     BIGINT       NOT NULL REFERENCES property_management.units (id),
+    applicant_user_id           BIGINT       REFERENCES property_management.users (id),
+    applicant_name              VARCHAR(125) NOT NULL,
+    applicant_email             VARCHAR(255),
+    applicant_phone             VARCHAR(32),
+    desired_move_in_date        DATE,
+    household_adults            INTEGER CHECK (household_adults IS NULL OR household_adults >= 0),
+    household_children          INTEGER CHECK (household_children IS NULL OR household_children >= 0),
+    household_pets              INTEGER CHECK (household_pets IS NULL OR household_pets >= 0),
+    employer                    VARCHAR(125),
+    annual_income               NUMERIC(12,2) CHECK (annual_income IS NULL OR annual_income >= 0),
+    emergency_contact_name      VARCHAR(125),
+    emergency_contact_relationship VARCHAR(64),
+    emergency_contact_phone     VARCHAR(32),
+    status                      VARCHAR(16)  NOT NULL DEFAULT 'SUBMITTED'
+                                CHECK (status IN ('SUBMITTED', 'SCREENING', 'APPROVED', 'REJECTED', 'WITHDRAWN')),
+    created_at                  TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    updated_at                  TIMESTAMPTZ  NOT NULL DEFAULT now()
 );
 
-COMMENT ON TABLE  property_management.applications IS 'Rental applications per unit; contact details nullable until screening; applicant_user_id links the filing account (NULL when filed on behalf).';
+COMMENT ON TABLE  property_management.applications IS 'Rental applications per unit; contact + intake details (move-in date, household, income, emergency contact) collected at filing, nullable; applicant_user_id links the filing account (NULL when filed on behalf).';
 COMMENT ON COLUMN property_management.applications.applicant_user_id IS 'The users.id that filed this application, when the applicant has an account; NULL otherwise.';
+COMMENT ON COLUMN property_management.applications.desired_move_in_date IS 'Date the applicant hopes to move in (LocalDate); NULL when not stated at filing.';
+COMMENT ON COLUMN property_management.applications.household_adults IS 'Adults in the applying household; NULL when not collected.';
+COMMENT ON COLUMN property_management.applications.household_children IS 'Children in the applying household; NULL when not collected.';
+COMMENT ON COLUMN property_management.applications.household_pets IS 'Pets in the applying household; NULL when not collected.';
+COMMENT ON COLUMN property_management.applications.employer IS 'Applicant employer, when employment details were collected; NULL otherwise.';
+COMMENT ON COLUMN property_management.applications.annual_income IS 'Applicant annual income in USD (positive, 2 decimal places); NULL when not collected.';
+COMMENT ON COLUMN property_management.applications.emergency_contact_name IS 'Emergency contact full name; NULL when not collected.';
+COMMENT ON COLUMN property_management.applications.emergency_contact_relationship IS 'Emergency contact relationship to the applicant (e.g. spouse, sibling); NULL when not collected.';
+COMMENT ON COLUMN property_management.applications.emergency_contact_phone IS 'Emergency contact phone number; NULL when not collected.';
 
 CREATE INDEX idx_applications_unit          ON property_management.applications (unit_id);
 CREATE INDEX idx_applications_status        ON property_management.applications (status);

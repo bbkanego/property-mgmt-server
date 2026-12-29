@@ -125,6 +125,17 @@ public class ApplicationService {
         Application application = new Application(unit, request.applicantName());
         application.setApplicantEmail(request.applicantEmail());
         application.setApplicantPhone(request.applicantPhone());
+        // Intake details collected at filing — each NULL when the applicant
+        // skipped it (mirrors the optional contact-details policy).
+        application.setDesiredMoveInDate(request.desiredMoveInDate());
+        application.setHouseholdAdults(request.householdAdults());
+        application.setHouseholdChildren(request.householdChildren());
+        application.setHouseholdPets(request.householdPets());
+        application.setEmployer(request.employer());
+        application.setAnnualIncome(request.annualIncome());
+        application.setEmergencyContactName(request.emergencyContactName());
+        application.setEmergencyContactRelationship(request.emergencyContactRelationship());
+        application.setEmergencyContactPhone(request.emergencyContactPhone());
         Long applicantId = applicantIdIfApplicant(claims);
         if (applicantId != null) {
             User applicant = userRepository.findById(applicantId)

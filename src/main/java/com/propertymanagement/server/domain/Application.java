@@ -8,6 +8,9 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
+
 /**
  * A rental application: a prospect asking to lease one unit. ERD: Unit →
  * Application is one-to-many — a unit can attract several applications over
@@ -46,6 +49,38 @@ public class Application extends BaseEntity {
 
     @Column(name = "applicant_phone", length = 32)
     private String applicantPhone;
+
+    /** Date the applicant hopes to move in; NULL when not stated at filing. */
+    @Column(name = "desired_move_in_date")
+    private LocalDate desiredMoveInDate;
+
+    /** Household composition; each NULL when not collected. */
+    @Column(name = "household_adults")
+    private Integer householdAdults;
+
+    @Column(name = "household_children")
+    private Integer householdChildren;
+
+    @Column(name = "household_pets")
+    private Integer householdPets;
+
+    /** Employment details; NULL when not collected. */
+    @Column(name = "employer", length = 125)
+    private String employer;
+
+    /** Applicant annual income in USD; NULL when not collected. */
+    @Column(name = "annual_income", precision = 12, scale = 2)
+    private BigDecimal annualIncome;
+
+    /** Emergency contact, collected at filing; all NULL when skipped. */
+    @Column(name = "emergency_contact_name", length = 125)
+    private String emergencyContactName;
+
+    @Column(name = "emergency_contact_relationship", length = 64)
+    private String emergencyContactRelationship;
+
+    @Column(name = "emergency_contact_phone", length = 32)
+    private String emergencyContactPhone;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 16)
@@ -102,6 +137,78 @@ public class Application extends BaseEntity {
 
     public void setApplicantPhone(String applicantPhone) {
         this.applicantPhone = applicantPhone;
+    }
+
+    public LocalDate getDesiredMoveInDate() {
+        return desiredMoveInDate;
+    }
+
+    public void setDesiredMoveInDate(LocalDate desiredMoveInDate) {
+        this.desiredMoveInDate = desiredMoveInDate;
+    }
+
+    public Integer getHouseholdAdults() {
+        return householdAdults;
+    }
+
+    public void setHouseholdAdults(Integer householdAdults) {
+        this.householdAdults = householdAdults;
+    }
+
+    public Integer getHouseholdChildren() {
+        return householdChildren;
+    }
+
+    public void setHouseholdChildren(Integer householdChildren) {
+        this.householdChildren = householdChildren;
+    }
+
+    public Integer getHouseholdPets() {
+        return householdPets;
+    }
+
+    public void setHouseholdPets(Integer householdPets) {
+        this.householdPets = householdPets;
+    }
+
+    public String getEmployer() {
+        return employer;
+    }
+
+    public void setEmployer(String employer) {
+        this.employer = employer;
+    }
+
+    public BigDecimal getAnnualIncome() {
+        return annualIncome;
+    }
+
+    public void setAnnualIncome(BigDecimal annualIncome) {
+        this.annualIncome = annualIncome;
+    }
+
+    public String getEmergencyContactName() {
+        return emergencyContactName;
+    }
+
+    public void setEmergencyContactName(String emergencyContactName) {
+        this.emergencyContactName = emergencyContactName;
+    }
+
+    public String getEmergencyContactRelationship() {
+        return emergencyContactRelationship;
+    }
+
+    public void setEmergencyContactRelationship(String emergencyContactRelationship) {
+        this.emergencyContactRelationship = emergencyContactRelationship;
+    }
+
+    public String getEmergencyContactPhone() {
+        return emergencyContactPhone;
+    }
+
+    public void setEmergencyContactPhone(String emergencyContactPhone) {
+        this.emergencyContactPhone = emergencyContactPhone;
     }
 
     public ApplicationStatus getStatus() {

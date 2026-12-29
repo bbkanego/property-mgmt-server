@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.fasterxml.jackson.databind.SerializationFeature;
 import com.propertymanagement.server.exception.ConflictException;
 import com.propertymanagement.server.exception.NotFoundException;
 import com.propertymanagement.server.security.JwtAuthenticationFilter;
@@ -28,6 +29,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.MediaType;
+import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
+import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -44,15 +47,27 @@ class ApplicationControllerTest {
     ApplicationService applicationService;
 
     private MockMvc mockMvc() {
+        // Dates must go on the wire as ISO-8601 strings, exactly like the
+        // running app; WRITE_DATES_AS_TIMESTAMPS is disabled explicitly
+        // because the default builder would otherwise serialize LocalDate
+        // as [year, month, day].
         return MockMvcBuilders
                 .standaloneSetup(new ApplicationController(applicationService))
                 .setControllerAdvice(new GlobalExceptionHandler())
+                .setMessageConverters(new MappingJackson2HttpMessageConverter(
+                        Jackson2ObjectMapperBuilder.json()
+                                .featuresToDisable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
+                                .build()))
                 .build();
     }
 
     private ApplicationResponse submitted() {
         return new ApplicationResponse(1L, 10L, "101", "Jordan Reyes",
-                "jordan@example.com", "555-0100", "SUBMITTED");
+                "jordan@example.com", "555-0100",
+                LocalDate.of(2027, 1, 15), 2, 1, 1,
+                "Acme Logistics", new BigDecimal("72000.00"),
+                "Priya Reyes", "sister", "555-0111",
+                "SUBMITTED");
     }
 
     private JwtClaims claims() {
@@ -105,14 +120,26 @@ class ApplicationControllerTest {
                         .requestAttr(JwtAuthenticationFilter.CLAIMS_ATTRIBUTE, claims()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(1))
-                .andExpect(jsonPath("$.status").value("SUBMITTED"));
+                .andExpect(jsonPath("$.status").value("SUBMITTED"))
+                // Intake fields ride along on the wire: ISO date, counts, income.
+                .andExpect(jsonPath("$.desiredMoveInDate").value("2027-01-15"))
+                .andExpect(jsonPath("$.householdAdults").value(2))
+                .andExpect(jsonPath("$.householdChildren").value(1))
+                .andExpect(jsonPath("$.householdPets").value(1))
+                .andExpect(jsonPath("$.employer").value("Acme Logistics"))
+                .andExpect(jsonPath("$.annualIncome").value(72000.00))
+                .andExpect(jsonPath("$.emergencyContactName").value("Priya Reyes"))
+                .andExpect(jsonPath("$.emergencyContactRelationship").value("sister"))
+                .andExpect(jsonPath("$.emergencyContactPhone").value("555-0111"));
     }
 
     @Test
     void updateMovesPipelineStatus() throws Exception {
         when(applicationService.update(eq(1L), any()))
                 .thenReturn(new ApplicationResponse(1L, 10L, "101", "Jordan Reyes",
-                        "jordan@example.com", "555-0100", "SCREENING"));
+                        "jordan@example.com", "555-0100",
+                        null, null, null, null, null, null, null, null, null,
+                        "SCREENING"));
 
         mockMvc().perform(patch("/api/applications/1")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -131,7 +158,9 @@ class ApplicationControllerTest {
                 List.of(tenant));
         when(applicationService.approve(1L)).thenReturn(new ApplicationApprovalResponse(
                 new ApplicationResponse(1L, 10L, "101", "Jordan Reyes",
-                        "jordan@example.com", "555-0100", "APPROVED"),
+                        "jordan@example.com", "555-0100",
+                        null, null, null, null, null, null, null, null, null,
+                        "APPROVED"),
                 tenant, lease));
 
         mockMvc().perform(patch("/api/applications/1/approve"))
