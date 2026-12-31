@@ -10,7 +10,7 @@ import com.propertymanagement.server.domain.UnitStatus;
 import java.math.BigDecimal;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 
 /** Slice test for ApplicationRepository (see OwnerRepositoryTest for rationale). */
 @DataJpaTest(properties = "spring.jpa.hibernate.ddl-auto=create-drop")

@@ -117,7 +117,7 @@ class ApplicationServiceTest {
         // contact details only.
         ApplicationResponse response = service().create(new CreateApplicationRequest(
                 1L, "Jordan Reyes", "jordan@example.com", "555-0100",
-                null, null, null, null, null, null, null, null, null),
+                null, null, null, null, null, null, null, null, null, null),
                 claims("MANAGER", "2"));
 
         ArgumentCaptor<Application> saved = ArgumentCaptor.forClass(Application.class);
@@ -146,7 +146,8 @@ class ApplicationServiceTest {
                 1L, "Jordan Reyes", null, null,
                 LocalDate.of(2027, 1, 15), 2, 1, 1,
                 "Acme Logistics", new BigDecimal("72000.00"),
-                "Priya Reyes", "sister", "555-0111"), claims("MANAGER", "2"));
+                "Priya Reyes", "sister", "555-0111", "123-45-6789"),
+                claims("MANAGER", "2"));
 
         ArgumentCaptor<Application> saved = ArgumentCaptor.forClass(Application.class);
         verify(applicationRepository).save(saved.capture());
@@ -159,6 +160,9 @@ class ApplicationServiceTest {
         assertThat(saved.getValue().getEmergencyContactName()).isEqualTo("Priya Reyes");
         assertThat(saved.getValue().getEmergencyContactRelationship()).isEqualTo("sister");
         assertThat(saved.getValue().getEmergencyContactPhone()).isEqualTo("555-0111");
+        // SSN dashes are stripped before storage (SsnConverter encrypts the
+        // bare 9 digits at rest).
+        assertThat(saved.getValue().getSsn()).isEqualTo("123456789");
         // …and they come back on the response.
         assertThat(response.desiredMoveInDate()).isEqualTo(LocalDate.of(2027, 1, 15));
         assertThat(response.householdAdults()).isEqualTo(2);
@@ -177,7 +181,7 @@ class ApplicationServiceTest {
 
         service().create(new CreateApplicationRequest(
                 1L, "Jordan Reyes", "jordan@example.com", "555-0100",
-                null, null, null, null, null, null, null, null, null),
+                null, null, null, null, null, null, null, null, null, null),
                 claims("APPLICANT", "4"));
 
         ArgumentCaptor<Application> saved = ArgumentCaptor.forClass(Application.class);
@@ -193,7 +197,7 @@ class ApplicationServiceTest {
 
         assertThatThrownBy(() -> service().create(new CreateApplicationRequest(
                 1L, "Jordan Reyes", null, null,
-                null, null, null, null, null, null, null, null, null),
+                null, null, null, null, null, null, null, null, null, null),
                 claims("APPLICANT", "99")))
                 .isInstanceOf(NotFoundException.class)
                 .hasMessageContaining("User 99 not found");
@@ -205,7 +209,7 @@ class ApplicationServiceTest {
         when(unitRepository.findById(99L)).thenReturn(Optional.empty());
         assertThatThrownBy(() -> service().create(new CreateApplicationRequest(
                 99L, "Jordan Reyes", null, null,
-                null, null, null, null, null, null, null, null, null),
+                null, null, null, null, null, null, null, null, null, null),
                 claims("MANAGER", "2")))
                 .isInstanceOf(NotFoundException.class)
                 .hasMessageContaining("Unit 99 not found");
@@ -287,7 +291,7 @@ class ApplicationServiceTest {
         when(applicationRepository.save(any(Application.class))).thenAnswer(inv -> inv.getArgument(0));
 
         ApplicationResponse response = service().update(1L, new UpdateApplicationRequest(
-                "SCREENING", null, null));
+                "SCREENING", null, null, null, null));
 
         assertThat(application.getStatus()).isEqualTo(ApplicationStatus.SCREENING);
         assertThat(response.status()).isEqualTo("SCREENING");
@@ -301,7 +305,8 @@ class ApplicationServiceTest {
         when(applicationRepository.findById(1L)).thenReturn(Optional.of(application));
         when(applicationRepository.save(any(Application.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        service().update(1L, new UpdateApplicationRequest(" rejected ", null, null));
+        service().update(1L, new UpdateApplicationRequest(" rejected ", null, null,
+                "Did not clear screening", List.of("Bad Credit")));
 
         assertThat(application.getStatus()).isEqualTo(ApplicationStatus.REJECTED);
     }
@@ -312,7 +317,7 @@ class ApplicationServiceTest {
         Application application = submittedApplication(unit);
         when(applicationRepository.findById(1L)).thenReturn(Optional.of(application));
 
-        assertThatThrownBy(() -> service().update(1L, new UpdateApplicationRequest("PENDING", null, null)))
+        assertThatThrownBy(() -> service().update(1L, new UpdateApplicationRequest("PENDING", null, null, null, null)))
                 .isInstanceOf(InvalidRequestException.class)
                 .hasMessageContaining("SCREENING, REJECTED, WITHDRAWN");
         assertThat(application.getStatus()).isEqualTo(ApplicationStatus.SUBMITTED);
@@ -327,7 +332,7 @@ class ApplicationServiceTest {
         Application application = submittedApplication(unit);
         when(applicationRepository.findById(1L)).thenReturn(Optional.of(application));
 
-        assertThatThrownBy(() -> service().update(1L, new UpdateApplicationRequest("APPROVED", null, null)))
+        assertThatThrownBy(() -> service().update(1L, new UpdateApplicationRequest("APPROVED", null, null, null, null)))
                 .isInstanceOf(InvalidRequestException.class)
                 .hasMessageContaining("approve endpoint");
         assertThat(application.getStatus()).isEqualTo(ApplicationStatus.SUBMITTED);
@@ -341,7 +346,7 @@ class ApplicationServiceTest {
         application.setStatus(ApplicationStatus.REJECTED);
         when(applicationRepository.findById(1L)).thenReturn(Optional.of(application));
 
-        assertThatThrownBy(() -> service().update(1L, new UpdateApplicationRequest("SCREENING", null, null)))
+        assertThatThrownBy(() -> service().update(1L, new UpdateApplicationRequest("SCREENING", null, null, null, null)))
                 .isInstanceOf(ConflictException.class)
                 .hasMessageContaining("already REJECTED");
     }
@@ -354,7 +359,7 @@ class ApplicationServiceTest {
         when(applicationRepository.save(any(Application.class))).thenAnswer(inv -> inv.getArgument(0));
 
         ApplicationResponse response = service().update(1L,
-                new UpdateApplicationRequest(null, "new@example.com", "555-9999"));
+                new UpdateApplicationRequest(null, "new@example.com", "555-9999", null, null));
 
         assertThat(application.getStatus()).isEqualTo(ApplicationStatus.SUBMITTED);
         assertThat(application.getApplicantEmail()).isEqualTo("new@example.com");
@@ -363,9 +368,96 @@ class ApplicationServiceTest {
     }
 
     @Test
+    void updateRejectRequiresCommentAndReasons() {
+        Unit unit = vacantUnit();
+        Application application = submittedApplication(unit);
+        when(applicationRepository.findById(1L)).thenReturn(Optional.of(application));
+
+        // No comment — refused, and nothing is mutated (the review check
+        // runs before the status flip).
+        assertThatThrownBy(() -> service().update(1L, new UpdateApplicationRequest(
+                "REJECTED", null, null, null, List.of("Bad Credit"))))
+                .isInstanceOf(InvalidRequestException.class)
+                .hasMessageContaining("review comment is required");
+        assertThat(application.getStatus()).isEqualTo(ApplicationStatus.SUBMITTED);
+        assertThat(application.getReviewComment()).isNull();
+        assertThat(application.getReviewReasons()).isNull();
+
+        // Comment but no reasons.
+        assertThatThrownBy(() -> service().update(1L, new UpdateApplicationRequest(
+                "REJECTED", null, null, "Did not clear screening", null)))
+                .isInstanceOf(InvalidRequestException.class)
+                .hasMessageContaining("At least one reason");
+
+        // A withdraw-only label on a rejection is not in the reject set.
+        assertThatThrownBy(() -> service().update(1L, new UpdateApplicationRequest(
+                "REJECTED", null, null, "Did not clear screening",
+                List.of("Applicant backed out"))))
+                .isInstanceOf(InvalidRequestException.class)
+                .hasMessageContaining("Unknown reason");
+        assertThat(application.getStatus()).isEqualTo(ApplicationStatus.SUBMITTED);
+    }
+
+    @Test
+    void updateRejectStoresTheReviewRecord() {
+        Unit unit = vacantUnit();
+        Application application = submittedApplication(unit);
+        when(applicationRepository.findById(1L)).thenReturn(Optional.of(application));
+        when(applicationRepository.save(any(Application.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        // Labels are trimmed, duplicate selections collapse, and the
+        // comment is stored trimmed.
+        ApplicationResponse response = service().update(1L, new UpdateApplicationRequest(
+                "REJECTED", null, null, "  Income too low for this unit.  ",
+                List.of("Income Insufficient", " Income Insufficient ", "Bad Credit")));
+
+        assertThat(application.getStatus()).isEqualTo(ApplicationStatus.REJECTED);
+        assertThat(application.getReviewComment()).isEqualTo("Income too low for this unit.");
+        assertThat(application.getReviewReasons()).isEqualTo("Income Insufficient, Bad Credit");
+        assertThat(response.status()).isEqualTo("REJECTED");
+    }
+
+    @Test
+    void updateWithdrawStoresTheReviewRecord() {
+        Unit unit = vacantUnit();
+        Application application = submittedApplication(unit);
+        when(applicationRepository.findById(1L)).thenReturn(Optional.of(application));
+        when(applicationRepository.save(any(Application.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        service().update(1L, new UpdateApplicationRequest(
+                "WITHDRAWN", null, null, "Applicant took a place elsewhere.",
+                List.of("Applicant backed out")));
+
+        assertThat(application.getStatus()).isEqualTo(ApplicationStatus.WITHDRAWN);
+        assertThat(application.getReviewComment()).isEqualTo("Applicant took a place elsewhere.");
+        assertThat(application.getReviewReasons()).isEqualTo("Applicant backed out");
+    }
+
+    @Test
+    void updateRefusesReviewFieldsWithoutADecision() {
+        Unit unit = vacantUnit();
+        Application application = submittedApplication(unit);
+        when(applicationRepository.findById(1L)).thenReturn(Optional.of(application));
+
+        // A comment on a SCREENING move — or reasons on a contact-only
+        // patch — says nothing about a decision; both are refused.
+        assertThatThrownBy(() -> service().update(1L, new UpdateApplicationRequest(
+                "SCREENING", null, null, "Looks promising", null)))
+                .isInstanceOf(InvalidRequestException.class)
+                .hasMessageContaining("only accepted when the");
+        assertThatThrownBy(() -> service().update(1L, new UpdateApplicationRequest(
+                null, null, null, null, List.of("Bad Credit"))))
+                .isInstanceOf(InvalidRequestException.class)
+                .hasMessageContaining("only accepted when the");
+        assertThat(application.getStatus()).isEqualTo(ApplicationStatus.SUBMITTED);
+        assertThat(application.getReviewComment()).isNull();
+        assertThat(application.getReviewReasons()).isNull();
+    }
+
+    @Test
     void updateUnknownApplicationNotFound() {
         when(applicationRepository.findById(99L)).thenReturn(Optional.empty());
-        assertThatThrownBy(() -> service().update(99L, new UpdateApplicationRequest("SCREENING", null, null)))
+        assertThatThrownBy(() -> service().update(99L, new UpdateApplicationRequest("SCREENING", null, null, null, null)))
                 .isInstanceOf(NotFoundException.class)
                 .hasMessageContaining("Application 99 not found");
     }
@@ -381,7 +473,7 @@ class ApplicationServiceTest {
         when(leaseRepository.save(any(Lease.class))).thenAnswer(inv -> inv.getArgument(0));
         when(chargeRepository.save(any(Charge.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        ApplicationApprovalResponse result = service().approve(1L);
+        ApplicationApprovalResponse result = service().approve(1L, null);
 
         // Tenant converted from the applicant's contact details.
         ArgumentCaptor<Tenant> savedTenant = ArgumentCaptor.forClass(Tenant.class);
@@ -410,6 +502,8 @@ class ApplicationServiceTest {
         // Unit occupied, application approved — all in this transaction.
         assertThat(unit.getStatus()).isEqualTo(UnitStatus.OCCUPIED);
         assertThat(application.getStatus()).isEqualTo(ApplicationStatus.APPROVED);
+        // No comment supplied — none stored (approval does not require one).
+        assertThat(application.getReviewComment()).isNull();
 
         assertThat(result.application().status()).isEqualTo("APPROVED");
         assertThat(result.tenant().name()).isEqualTo("Jordan Reyes");
@@ -429,7 +523,25 @@ class ApplicationServiceTest {
         when(leaseRepository.save(any(Lease.class))).thenAnswer(inv -> inv.getArgument(0));
         when(chargeRepository.save(any(Charge.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        assertThat(service().approve(1L).application().status()).isEqualTo("APPROVED");
+        assertThat(service().approve(1L, null).application().status()).isEqualTo("APPROVED");
+    }
+
+    @Test
+    void approveStoresTheReviewerCommentWhenGiven() {
+        Unit unit = vacantUnit();
+        Application application = submittedApplication(unit);
+        when(applicationRepository.findById(1L)).thenReturn(Optional.of(application));
+        when(leaseRepository.findOverlapping(org.mockito.ArgumentMatchers.eq(unit.getId()),
+                any(), any())).thenReturn(List.of());
+        when(tenantRepository.save(any(Tenant.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(leaseRepository.save(any(Lease.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(chargeRepository.save(any(Charge.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        assertThat(service().approve(1L, "  Solid references, income checks out.  ")
+                .application().status()).isEqualTo("APPROVED");
+        // Stored trimmed; reasons stay NULL (approval carries no reasons).
+        assertThat(application.getReviewComment()).isEqualTo("Solid references, income checks out.");
+        assertThat(application.getReviewReasons()).isNull();
     }
 
     @Test
@@ -439,7 +551,7 @@ class ApplicationServiceTest {
         application.setStatus(ApplicationStatus.WITHDRAWN);
         when(applicationRepository.findById(1L)).thenReturn(Optional.of(application));
 
-        assertThatThrownBy(() -> service().approve(1L))
+        assertThatThrownBy(() -> service().approve(1L, null))
                 .isInstanceOf(ConflictException.class)
                 .hasMessageContaining("Only SUBMITTED or SCREENING");
         verifyNoInteractions(tenantRepository, leaseRepository, chargeRepository);
@@ -451,7 +563,7 @@ class ApplicationServiceTest {
         Application application = submittedApplication(unit);
         when(applicationRepository.findById(1L)).thenReturn(Optional.of(application));
 
-        assertThatThrownBy(() -> service().approve(1L))
+        assertThatThrownBy(() -> service().approve(1L, null))
                 .isInstanceOf(ConflictException.class)
                 .hasMessageContaining("under maintenance");
         verifyNoInteractions(tenantRepository, leaseRepository, chargeRepository);
@@ -467,7 +579,7 @@ class ApplicationServiceTest {
                 .thenReturn(List.of(new Lease(unit, LocalDate.now().minusDays(5), null,
                         new BigDecimal("1800.00"))));
 
-        assertThatThrownBy(() -> service().approve(1L))
+        assertThatThrownBy(() -> service().approve(1L, null))
                 .isInstanceOf(ConflictException.class)
                 .hasMessageContaining("already under lease");
         assertThat(application.getStatus()).isEqualTo(ApplicationStatus.SUBMITTED);
@@ -484,7 +596,7 @@ class ApplicationServiceTest {
         when(tenantRepository.save(any(Tenant.class))).thenAnswer(inv -> inv.getArgument(0));
         when(leaseRepository.save(any(Lease.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        assertThat(service().approve(1L).lease().securityDeposit()).isNull();
+        assertThat(service().approve(1L, null).lease().securityDeposit()).isNull();
 
         ArgumentCaptor<Lease> savedLease = ArgumentCaptor.forClass(Lease.class);
         verify(leaseRepository).save(savedLease.capture());
@@ -496,7 +608,7 @@ class ApplicationServiceTest {
     @Test
     void approveUnknownApplicationNotFound() {
         when(applicationRepository.findById(99L)).thenReturn(Optional.empty());
-        assertThatThrownBy(() -> service().approve(99L))
+        assertThatThrownBy(() -> service().approve(99L, null))
                 .isInstanceOf(NotFoundException.class)
                 .hasMessageContaining("Application 99 not found");
     }

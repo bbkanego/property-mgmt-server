@@ -1,6 +1,5 @@
 package com.propertymanagement.server.config;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.propertymanagement.server.security.JwtAuthenticationFilter;
 import com.propertymanagement.server.security.JwtService;
 import org.springframework.context.annotation.Bean;
@@ -12,6 +11,7 @@ import org.springframework.security.config.annotation.web.configuration.EnableWe
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * The Spring Security filter chain.

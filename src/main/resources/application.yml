@@ -69,6 +69,12 @@ app:
     # Origins allowed to call this server directly (Angular dev server and the
     # local BFF proxy). Normally the browser only talks to the BFF on :3000.
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:4200}
+  # SSN at-rest encryption for the applications filing form (see
+  # SsnConverter): the secret is run through SHA-256 to derive the AES-256
+  # key. The default is a development placeholder — the "release" profile
+  # drops it so production cannot boot without a real secret.
+  ssn:
+    secret: ${SSN_SECRET:dev-only-ssn-secret-change-me-in-production}
   # Google OAuth ("Sign in with Google", authorization-code flow — see
   # GoogleAuthService). The client id/secret come from a Google Cloud Console
   # OAuth client and are supplied via environment variables; they are never

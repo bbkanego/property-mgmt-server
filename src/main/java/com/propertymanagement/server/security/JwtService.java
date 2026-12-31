@@ -38,6 +38,9 @@ public class JwtService {
     /** Scopes granted to every token issued by the dummy login. */
     static final String DEFAULT_SCOPE = "properties:read properties:write";
 
+    /** Upper bound on inbound bearer-token size (see parse()). */
+    private static final int MAX_TOKEN_LENGTH = 2048;
+
     private final AppProperties.Jwt config;
     private final SecretKey signingKey;
 
@@ -87,6 +90,16 @@ public class JwtService {
      * @throws JwtValidationException if the token is invalid in any way.
      */
     public JwtClaims parse(String token) {
+        // CVE-2026-142242 / GHSA-j78m-9g88-c867 mitigation (jjwt 0.12.6,
+        // no fixed release published yet): jjwt's parser runs JWE header
+        // parsing and decompression setup before rejecting malformed input,
+        // so a crafted token can trigger unbounded decompression (DoS).
+        // This service only ever issues HS256 JWS compact tokens — exactly
+        // three non-empty dot-separated segments, well under 2 KB — so
+        // anything else is rejected before jjwt sees it.
+        if (token == null || token.length() > MAX_TOKEN_LENGTH || !isJwsCompact(token)) {
+            throw new JwtValidationException("Bearer token is invalid or expired.");
+        }
         try {
             Jws<Claims> jws = Jwts.parser()
                     .verifyWith(signingKey)
@@ -107,5 +120,18 @@ public class JwtService {
         } catch (JwtException | IllegalArgumentException e) {
             throw new JwtValidationException("Bearer token is invalid or expired.");
         }
+    }
+
+    /**
+     * True when the token is JWS compact form: three non-empty
+     * dot-separated segments. JWE tokens (five segments) are never
+     * legitimate here — see the guard in {@link #parse(String)}.
+     */
+    private static boolean isJwsCompact(String token) {
+        String[] segments = token.split("\\.", -1);
+        return segments.length == 3
+                && !segments[0].isEmpty()
+                && !segments[1].isEmpty()
+                && !segments[2].isEmpty();
     }
 }

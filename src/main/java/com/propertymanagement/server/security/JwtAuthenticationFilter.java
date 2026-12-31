@@ -1,6 +1,5 @@
 package com.propertymanagement.server.security;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.propertymanagement.server.domain.Role;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -15,6 +14,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Bearer-token authentication filter.

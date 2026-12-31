@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.propertymanagement.server.domain.Owner;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 
 /**
  * Slice test for OwnerRepository: starts a real JPA context against an

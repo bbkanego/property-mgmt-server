@@ -5,6 +5,7 @@ import com.propertymanagement.server.security.JwtClaims;
 import com.propertymanagement.server.service.ApplicationService;
 import com.propertymanagement.server.web.dto.ApplicationApprovalResponse;
 import com.propertymanagement.server.web.dto.ApplicationResponse;
+import com.propertymanagement.server.web.dto.ApproveApplicationRequest;
 import com.propertymanagement.server.web.dto.CreateApplicationRequest;
 import com.propertymanagement.server.web.dto.UpdateApplicationRequest;
 import jakarta.validation.Valid;
@@ -46,7 +47,10 @@ import org.springframework.web.bind.annotation.RestController;
  *                                        converts the applicant to a Tenant,
  *                                        signs the lease, occupies the unit
  *                                        and raises the deposit charge,
- *                                        atomically.
+ *                                        atomically. Optional body
+ *                                        { "comment": "..." } captures the
+ *                                        reviewer's approval note; a
+ *                                        body-less approve stays valid.
  */
 @RestController
 @RequestMapping("/api/applications")
@@ -89,7 +93,9 @@ public class ApplicationController {
 
     @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
     @PatchMapping("/{id}/approve")
-    public ApplicationApprovalResponse approve(@PathVariable Long id) {
-        return applicationService.approve(id);
+    public ApplicationApprovalResponse approve(@PathVariable Long id,
+                                               @Valid @RequestBody(required = false)
+                                               ApproveApplicationRequest request) {
+        return applicationService.approve(id, request == null ? null : request.comment());
     }
 }

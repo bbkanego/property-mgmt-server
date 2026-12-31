@@ -28,6 +28,7 @@ import com.propertymanagement.server.web.dto.UpdateApplicationRequest;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -56,6 +57,17 @@ public class ApplicationService {
 
     /** Open-ended leases are checked against this horizon for overlaps. */
     private static final LocalDate HORIZON = LocalDate.of(9999, 12, 31);
+
+    /**
+     * The fixed reason labels behind a REJECTED or WITHDRAWN decision —
+     * the client's multi-select dropdowns offer exactly these, and any
+     * other label is a 400. The sets are part of the wire contract with
+     * the UI; change them here and there together.
+     */
+    private static final List<String> REJECT_REASONS = List.of(
+            "Bad Credit", "Background Check Failed", "Income Insufficient", "Visa/Citizenship Issues");
+    private static final List<String> WITHDRAW_REASONS = List.of(
+            "Applicant backed out", "Non availability of Units");
 
     private final ApplicationRepository applicationRepository;
     private final UnitRepository unitRepository;
@@ -125,8 +137,15 @@ public class ApplicationService {
         Application application = new Application(unit, request.applicantName());
         application.setApplicantEmail(request.applicantEmail());
         application.setApplicantPhone(request.applicantPhone());
-        // Intake details collected at filing — each NULL when the applicant
-        // skipped it (mirrors the optional contact-details policy).
+        // The SSN is required at filing (enforced by the DTO's @Valid);
+        // dashes are stripped so the stored value is always the bare 9
+        // digits (the converter encrypts it at rest, and it is never
+        // echoed in responses). The null branch keeps direct service
+        // callers (unit tests) working without the web-layer validation.
+        String ssn = request.ssn();
+        application.setSsn(ssn == null ? null : ssn.replace("-", ""));
+        // Remaining intake details collected at filing — each NULL when the
+        // applicant skipped it.
         application.setDesiredMoveInDate(request.desiredMoveInDate());
         application.setHouseholdAdults(request.householdAdults());
         application.setHouseholdChildren(request.householdChildren());
@@ -152,6 +171,11 @@ public class ApplicationService {
      * pattern only allows SCREENING, REJECTED and WITHDRAWN here —
      * APPROVED goes through the dedicated approve endpoint. Omitted
      * (null) fields are left unchanged.
+     *
+     * Review capture: moving to REJECTED or WITHDRAWN must carry a
+     * review comment and at least one reason from that status's fixed
+     * label set (see captureReview); the fields are refused on any
+     * other move — they only make sense with a decision.
      */
     @Transactional
     public ApplicationResponse update(Long id, UpdateApplicationRequest request) {
@@ -161,10 +185,14 @@ public class ApplicationService {
                     "Application " + id + " is already "
                     + application.getStatus().name() + " and cannot change.");
         }
+        // Resolve the target status first (parse errors and the bare-
+        // APPROVED guard still fire before anything is mutated), then
+        // validate the review record, then apply — so a rejected update
+        // leaves the entity exactly as it was.
+        ApplicationStatus target = application.getStatus();
         if (request.status() != null) {
-            ApplicationStatus parsed;
             try {
-                parsed = ApplicationStatus.valueOf(request.status().trim().toUpperCase());
+                target = ApplicationStatus.valueOf(request.status().trim().toUpperCase());
             } catch (IllegalArgumentException e) {
                 throw new InvalidRequestException(
                         "Application status must be one of SCREENING, REJECTED, WITHDRAWN.");
@@ -173,12 +201,15 @@ public class ApplicationService {
             // the approve endpoint may set APPROVED — it creates the Tenant
             // and Lease in one transaction, which a bare status flip would
             // skip.
-            if (parsed == ApplicationStatus.APPROVED) {
+            if (target == ApplicationStatus.APPROVED) {
                 throw new InvalidRequestException(
                         "APPROVED requires the approve endpoint; status must be one "
                         + "of SCREENING, REJECTED, WITHDRAWN.");
             }
-            application.setStatus(parsed);
+        }
+        captureReview(application, target, request);
+        if (request.status() != null) {
+            application.setStatus(target);
         }
         if (request.applicantEmail() != null) {
             application.setApplicantEmail(request.applicantEmail());
@@ -190,14 +221,67 @@ public class ApplicationService {
     }
 
     /**
+     * The review record for a decision. REJECTED and WITHDRAWN require a
+     * non-blank comment and at least one reason from the status's fixed
+     * label set (anything else is a 400 — the labels are the wire contract
+     * with the client's multi-select dropdowns). Duplicate selections
+     * collapse and the surviving labels are joined with ", " for storage;
+     * the comment is stored trimmed. On any other move the fields are not
+     * accepted at all — a review comment without a decision says nothing.
+     */
+    private static void captureReview(Application application, ApplicationStatus target,
+                                      UpdateApplicationRequest request) {
+        boolean decision = target == ApplicationStatus.REJECTED
+                || target == ApplicationStatus.WITHDRAWN;
+        if (!decision) {
+            if (request.reviewComment() != null || request.reviewReasons() != null) {
+                throw new InvalidRequestException(
+                        "Review comment and reasons are only accepted when the "
+                        + "application is rejected or withdrawn.");
+            }
+            return;
+        }
+        String action = target == ApplicationStatus.REJECTED ? "reject" : "withdraw";
+        String comment = request.reviewComment();
+        if (comment == null || comment.isBlank()) {
+            throw new InvalidRequestException(
+                    "A review comment is required to " + action + " an application.");
+        }
+        List<String> reasons = request.reviewReasons();
+        if (reasons == null || reasons.isEmpty()) {
+            throw new InvalidRequestException(
+                    "At least one reason is required to " + action + " an application.");
+        }
+        List<String> allowed = target == ApplicationStatus.REJECTED
+                ? REJECT_REASONS : WITHDRAW_REASONS;
+        LinkedHashSet<String> picked = new LinkedHashSet<>();
+        for (String reason : reasons) {
+            String trimmed = reason == null ? "" : reason.trim();
+            if (trimmed.isEmpty() || !allowed.contains(trimmed)) {
+                throw new InvalidRequestException(
+                        "Unknown reason \"" + trimmed + "\"; reasons to " + action
+                        + " are: " + String.join(", ", allowed) + ".");
+            }
+            picked.add(trimmed);
+        }
+        application.setReviewComment(comment.trim());
+        application.setReviewReasons(String.join(", ", picked));
+    }
+
+    /**
      * Approves a SUBMITTED or SCREENING application in one transaction:
      * creates the Tenant from the applicant's details, signs an open-ended
      * lease at the unit's monthly rent (raising the Security Deposit
      * charge), occupies the unit, and marks the application APPROVED.
      * Blocked when the unit is under maintenance or already under lease.
+     *
+     * comment is the optional approval note captured with the decision —
+     * stored trimmed on review_comment when non-blank, NULL otherwise
+     * (approval, unlike reject/withdraw, does not require one; a body-less
+     * approve stays valid for backward compatibility).
      */
     @Transactional
-    public ApplicationApprovalResponse approve(Long id) {
+    public ApplicationApprovalResponse approve(Long id, String comment) {
         Application application = requireApplication(id);
         if (application.getStatus() != ApplicationStatus.SUBMITTED
                 && application.getStatus() != ApplicationStatus.SCREENING) {
@@ -233,6 +317,9 @@ public class ApplicationService {
             chargeRepository.save(new Charge(savedLease, "Security deposit", deposit, LocalDate.now()));
         }
         application.setStatus(ApplicationStatus.APPROVED);
+        if (comment != null && !comment.isBlank()) {
+            application.setReviewComment(comment.trim());
+        }
         return new ApplicationApprovalResponse(
                 ApplicationResponse.from(application),
                 TenantResponse.from(tenant),

@@ -6,8 +6,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
+import org.springframework.boot.EnvironmentPostProcessor;
 import org.springframework.boot.SpringApplication;
-import org.springframework.boot.env.EnvironmentPostProcessor;
 import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.core.env.MapPropertySource;
 
@@ -32,10 +32,12 @@ import org.springframework.core.env.MapPropertySource;
  * therefore resolve from this file whenever the variable is not set more
  * explicitly.
  *
- * <p>Registered through
- * {@code META-INF/spring/org.springframework.boot.env.EnvironmentPostProcessor.imports};
- * it runs after config-data processing, so config files are already in place
- * when the dotenv source is appended at the bottom.
+ * <p>Registered through the {@code org.springframework.boot.EnvironmentPostProcessor}
+ * key of {@code META-INF/spring.factories} — Boot 4's registration point for
+ * post-processors (the older {@code ...EnvironmentPostProcessor.imports} file
+ * is consulted by no Boot version). It runs after config-data processing, so
+ * config files are already in place when the dotenv source is appended at
+ * the bottom.
  */
 public class DotenvEnvironmentPostProcessor implements EnvironmentPostProcessor {
 

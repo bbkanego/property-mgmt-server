@@ -2,7 +2,6 @@ package com.propertymanagement.server.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.propertymanagement.server.config.AppProperties;
 import com.propertymanagement.server.domain.User;
 import io.jsonwebtoken.Jwts;
@@ -22,6 +21,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import tools.jackson.databind.ObjectMapper;
 
 class JwtAuthenticationFilterTest {
 

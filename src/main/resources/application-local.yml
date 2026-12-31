@@ -44,3 +44,7 @@ app:
     # Development placeholder only — never use outside this machine.
     # 32+ characters so JwtService's HS256 guard accepts it.
     secret: ${JWT_SECRET:local-dev-jwt-secret-do-not-use-elsewhere}
+  ssn:
+    # Development placeholder only — never use outside this machine.
+    # SsnConverter derives the AES-256 key from this via SHA-256.
+    secret: ${SSN_SECRET:local-dev-ssn-secret-do-not-use-elsewhere}

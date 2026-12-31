@@ -106,4 +106,40 @@ class JwtServiceTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("32");
     }
+
+    @Test
+    void jweShapedTokenIsRejectedWithoutReachingTheParser() {
+        // CVE-2026-142242 mitigation: this service only issues JWS tokens
+        // (three segments). A five-segment (JWE compact) token must be
+        // rejected by the shape guard before jjwt's parser — which has an
+        // unbounded JWE decompression DoS in 0.12.6 with no fixed release
+        // yet — ever sees it.
+        String jweShaped = "eyJhbGciOiJkaXIiLCJlbmMiOiJBMjU2R0NNIn0."
+                + "eyJhbGciOiJIUzI1NiJ9.cipher-tag.iv.ciphertext";
+
+        assertThatThrownBy(() -> jwtService(3600).parse(jweShaped))
+                .isInstanceOf(JwtValidationException.class)
+                .hasMessage("Bearer token is invalid or expired.");
+    }
+
+    @Test
+    void oversizedTokenIsRejected() {
+        // Three segments (JWS-shaped) but far beyond MAX_TOKEN_LENGTH:
+        // rejected up front so no unbounded work happens in the parser.
+        String oversized = "a".repeat(1024) + "." + "b".repeat(1024) + "." + "c".repeat(1024);
+
+        assertThatThrownBy(() -> jwtService(3600).parse(oversized))
+                .isInstanceOf(JwtValidationException.class)
+                .hasMessage("Bearer token is invalid or expired.");
+    }
+
+    @Test
+    void malformedCompactTokensAreRejected() {
+        assertThatThrownBy(() -> jwtService(3600).parse("not-a-token"))
+                .isInstanceOf(JwtValidationException.class);
+        assertThatThrownBy(() -> jwtService(3600).parse("header.payload."))
+                .isInstanceOf(JwtValidationException.class);
+        assertThatThrownBy(() -> jwtService(3600).parse(""))
+                .isInstanceOf(JwtValidationException.class);
+    }
 }

@@ -3,6 +3,7 @@ package com.propertymanagement.server.web;
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -10,8 +11,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.fasterxml.jackson.databind.SerializationFeature;
 import com.propertymanagement.server.exception.ConflictException;
+import com.propertymanagement.server.exception.InvalidRequestException;
 import com.propertymanagement.server.exception.NotFoundException;
 import com.propertymanagement.server.security.JwtAuthenticationFilter;
 import com.propertymanagement.server.security.JwtClaims;
@@ -29,8 +30,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.MediaType;
-import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -47,17 +47,12 @@ class ApplicationControllerTest {
     ApplicationService applicationService;
 
     private MockMvc mockMvc() {
-        // Dates must go on the wire as ISO-8601 strings, exactly like the
-        // running app; WRITE_DATES_AS_TIMESTAMPS is disabled explicitly
-        // because the default builder would otherwise serialize LocalDate
-        // as [year, month, day].
+        // Jackson 3 (Boot 4's default mapper) serializes dates as ISO-8601
+        // strings out of the box, matching the running app's wire format.
         return MockMvcBuilders
                 .standaloneSetup(new ApplicationController(applicationService))
                 .setControllerAdvice(new GlobalExceptionHandler())
-                .setMessageConverters(new MappingJackson2HttpMessageConverter(
-                        Jackson2ObjectMapperBuilder.json()
-                                .featuresToDisable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
-                                .build()))
+                .setMessageConverters(new JacksonJsonHttpMessageConverter())
                 .build();
     }
 
@@ -82,13 +77,17 @@ class ApplicationControllerTest {
         mockMvc().perform(post("/api/applications")
                         .requestAttr(JwtAuthenticationFilter.CLAIMS_ATTRIBUTE, claims())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"unitId\":10,\"applicantName\":\"Jordan Reyes\"}"))
+                        .content("{\"unitId\":10,\"applicantName\":\"Jordan Reyes\","
+                                + "\"applicantEmail\":\"jordan@example.com\",\"applicantPhone\":\"555-0100\","
+                                + "\"desiredMoveInDate\":\"2027-01-15\",\"ssn\":\"123-45-6789\"}"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.id").value(1))
                 .andExpect(jsonPath("$.unitId").value(10))
                 .andExpect(jsonPath("$.unitNumber").value("101"))
                 .andExpect(jsonPath("$.applicantName").value("Jordan Reyes"))
-                .andExpect(jsonPath("$.status").value("SUBMITTED"));
+                .andExpect(jsonPath("$.status").value("SUBMITTED"))
+                // The SSN collected at filing is never echoed back on the wire.
+                .andExpect(jsonPath("$.ssn").doesNotExist());
     }
 
     @Test
@@ -96,7 +95,45 @@ class ApplicationControllerTest {
         mockMvc().perform(post("/api/applications")
                         .requestAttr(JwtAuthenticationFilter.CLAIMS_ATTRIBUTE, claims())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"unitId\":10,\"applicantName\":\"  \"}"))
+                        .content("{\"unitId\":10,\"applicantName\":\"  \","
+                                + "\"applicantEmail\":\"jordan@example.com\",\"applicantPhone\":\"555-0100\","
+                                + "\"desiredMoveInDate\":\"2027-01-15\",\"ssn\":\"123-45-6789\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("invalid_request"));
+    }
+
+    @Test
+    void missingRequiredContactDetailsIsInvalidRequest() throws Exception {
+        // Email, phone and desired move-in date became required at filing
+        // (the SSN is present so only these three fail).
+        mockMvc().perform(post("/api/applications")
+                        .requestAttr(JwtAuthenticationFilter.CLAIMS_ATTRIBUTE, claims())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"unitId\":10,\"applicantName\":\"Jordan Reyes\",\"ssn\":\"123-45-6789\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("invalid_request"));
+    }
+
+    @Test
+    void missingSsnIsInvalidRequest() throws Exception {
+        mockMvc().perform(post("/api/applications")
+                        .requestAttr(JwtAuthenticationFilter.CLAIMS_ATTRIBUTE, claims())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"unitId\":10,\"applicantName\":\"Jordan Reyes\","
+                                + "\"applicantEmail\":\"jordan@example.com\",\"applicantPhone\":\"555-0100\","
+                                + "\"desiredMoveInDate\":\"2027-01-15\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("invalid_request"));
+    }
+
+    @Test
+    void malformedSsnIsInvalidRequest() throws Exception {
+        mockMvc().perform(post("/api/applications")
+                        .requestAttr(JwtAuthenticationFilter.CLAIMS_ATTRIBUTE, claims())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"unitId\":10,\"applicantName\":\"Jordan Reyes\","
+                                + "\"applicantEmail\":\"jordan@example.com\",\"applicantPhone\":\"555-0100\","
+                                + "\"desiredMoveInDate\":\"2027-01-15\",\"ssn\":\"12345\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("invalid_request"));
     }
@@ -156,13 +193,15 @@ class ApplicationControllerTest {
                 "101", LocalDate.of(2026, 1, 1), null,
                 new BigDecimal("1800.00"), new BigDecimal("1800.00"), true,
                 List.of(tenant));
-        when(applicationService.approve(1L)).thenReturn(new ApplicationApprovalResponse(
+        when(applicationService.approve(eq(1L), isNull())).thenReturn(new ApplicationApprovalResponse(
                 new ApplicationResponse(1L, 10L, "101", "Jordan Reyes",
                         "jordan@example.com", "555-0100",
                         null, null, null, null, null, null, null, null, null,
                         "APPROVED"),
                 tenant, lease));
 
+        // Body-less approve stays valid (backward compatibility): the
+        // controller hands the service a NULL comment.
         mockMvc().perform(patch("/api/applications/1/approve"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.application.status").value("APPROVED"))
@@ -170,6 +209,46 @@ class ApplicationControllerTest {
                 .andExpect(jsonPath("$.lease.unitNumber").value("101"))
                 .andExpect(jsonPath("$.lease.active").value(true))
                 .andExpect(jsonPath("$.lease.tenants[0].email").value("jordan@example.com"));
+    }
+
+    @Test
+    void approveWithCommentCapturesTheReviewNote() throws Exception {
+        TenantResponse tenant = new TenantResponse(2L, "Jordan Reyes",
+                "jordan@example.com", "555-0100");
+        LeaseResponse lease = new LeaseResponse(3L, 10L, "Maple Court Apartments",
+                "101", LocalDate.of(2026, 1, 1), null,
+                new BigDecimal("1800.00"), new BigDecimal("1800.00"), true,
+                List.of(tenant));
+        when(applicationService.approve(eq(1L), eq("Solid references.")))
+                .thenReturn(new ApplicationApprovalResponse(
+                        new ApplicationResponse(1L, 10L, "101", "Jordan Reyes",
+                                "jordan@example.com", "555-0100",
+                                null, null, null, null, null, null, null, null, null,
+                                "APPROVED"),
+                        tenant, lease));
+
+        mockMvc().perform(patch("/api/applications/1/approve")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"comment\":\"Solid references.\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.application.status").value("APPROVED"));
+    }
+
+    @Test
+    void rejectWithoutReviewCommentIsInvalidRequest() throws Exception {
+        // The service requires a comment and a reason to reject/withdraw;
+        // its InvalidRequestException maps to 400 invalid_request here.
+        when(applicationService.update(eq(1L), any()))
+                .thenThrow(new InvalidRequestException(
+                        "A review comment is required to reject an application."));
+
+        mockMvc().perform(patch("/api/applications/1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"REJECTED\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("invalid_request"))
+                .andExpect(jsonPath("$.message").value(
+                        containsString("review comment is required")));
     }
 
     @Test
@@ -181,7 +260,9 @@ class ApplicationControllerTest {
         mockMvc().perform(post("/api/applications")
                         .requestAttr(JwtAuthenticationFilter.CLAIMS_ATTRIBUTE, claims())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"unitId\":10,\"applicantName\":\"Jordan Reyes\"}"))
+                        .content("{\"unitId\":10,\"applicantName\":\"Jordan Reyes\","
+                                + "\"applicantEmail\":\"jordan@example.com\",\"applicantPhone\":\"555-0100\","
+                                + "\"desiredMoveInDate\":\"2027-01-15\",\"ssn\":\"123-45-6789\"}"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error").value("conflict"))
                 .andExpect(jsonPath("$.message").value(

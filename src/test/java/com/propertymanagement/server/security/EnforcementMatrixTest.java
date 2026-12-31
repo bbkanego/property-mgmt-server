@@ -18,17 +18,17 @@ import com.propertymanagement.server.repository.ApplicationRepository;
 import com.propertymanagement.server.repository.PropertyRepository;
 import com.propertymanagement.server.repository.UnitRepository;
 import com.propertymanagement.server.repository.UserRepository;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * The full role enforcement matrix, exercised end to end through the real
@@ -334,7 +334,7 @@ class EnforcementMatrixTest {
     private long fileApplication(String authorization, long unitId, String applicantName)
             throws Exception {
         String body = """
-                {"unitId":%d,"applicantName":"%s","applicantEmail":"%s","applicantPhone":"555-0100"}"""
+                {"unitId":%d,"applicantName":"%s","applicantEmail":"%s","applicantPhone":"555-0100","desiredMoveInDate":"2027-01-15","ssn":"123-45-6789"}"""
                 .formatted(unitId, applicantName,
                         applicantName.replace(" ", "").toLowerCase() + "@example.com");
         String responseBody = mockMvc.perform(post("/api/applications")

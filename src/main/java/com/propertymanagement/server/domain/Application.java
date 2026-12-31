@@ -1,6 +1,7 @@
 package com.propertymanagement.server.domain;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -50,7 +51,17 @@ public class Application extends BaseEntity {
     @Column(name = "applicant_phone", length = 32)
     private String applicantPhone;
 
-    /** Date the applicant hopes to move in; NULL when not stated at filing. */
+    /**
+     * Applicant SSN, required at filing for new applications — encrypted
+     * at rest by SsnConverter (AES-GCM), never plaintext in the column
+     * and never returned in API responses. NULL on rows filed before the
+     * requirement.
+     */
+    @Convert(converter = SsnConverter.class)
+    @Column(name = "ssn", length = 255)
+    private String ssn;
+
+    /** Date the applicant hopes to move in; required at filing for new applications. */
     @Column(name = "desired_move_in_date")
     private LocalDate desiredMoveInDate;
 
@@ -81,6 +92,26 @@ public class Application extends BaseEntity {
 
     @Column(name = "emergency_contact_phone", length = 32)
     private String emergencyContactPhone;
+
+    /**
+     * Reviewer comment captured with a decision: REQUIRED (service-
+     * validated) when an application moves to REJECTED or WITHDRAWN,
+     * optional on approval, NULL while the application is still in
+     * flight. Deliberately absent from ApplicationResponse — it is an
+     * internal record of why staff made the call.
+     */
+    @Column(name = "review_comment", length = 4000)
+    private String reviewComment;
+
+    /**
+     * The multi-select reason labels behind a REJECTED or WITHDRAWN
+     * decision, joined with ", " for storage (e.g. "Bad Credit, Income
+     * Insufficient"); each label is validated against the fixed sets in
+     * ApplicationService. NULL on approval and on in-flight rows. Also
+     * absent from ApplicationResponse.
+     */
+    @Column(name = "review_reasons", length = 255)
+    private String reviewReasons;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 16)
@@ -137,6 +168,18 @@ public class Application extends BaseEntity {
 
     public void setApplicantPhone(String applicantPhone) {
         this.applicantPhone = applicantPhone;
+    }
+
+    /**
+     * Decrypted SSN — for internal use only (screening records); this value
+     * is deliberately absent from ApplicationResponse.
+     */
+    public String getSsn() {
+        return ssn;
+    }
+
+    public void setSsn(String ssn) {
+        this.ssn = ssn;
     }
 
     public LocalDate getDesiredMoveInDate() {
@@ -209,6 +252,22 @@ public class Application extends BaseEntity {
 
     public void setEmergencyContactPhone(String emergencyContactPhone) {
         this.emergencyContactPhone = emergencyContactPhone;
+    }
+
+    public String getReviewComment() {
+        return reviewComment;
+    }
+
+    public void setReviewComment(String reviewComment) {
+        this.reviewComment = reviewComment;
+    }
+
+    public String getReviewReasons() {
+        return reviewReasons;
+    }
+
+    public void setReviewReasons(String reviewReasons) {
+        this.reviewReasons = reviewReasons;
     }
 
     public ApplicationStatus getStatus() {

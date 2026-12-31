@@ -3,11 +3,13 @@
 # application.yml. The database connection and everything else still come
 # from the DB_* / SERVER_PORT environment variables defined there.
 #
-# The one deliberate difference: NO fallback for the JWT secret. Without
-# JWT_SECRET in the environment the application fails to start (placeholder
-# resolution error) instead of silently signing tokens with a development
-# key.
+# The one deliberate difference: NO fallback for the secrets. Without
+# JWT_SECRET / SSN_SECRET in the environment the application fails to
+# start (placeholder resolution error) instead of silently signing tokens
+# or encrypting SSNs with a development key.
 # ---------------------------------------------------------------------------
 app:
   jwt:
     secret: ${JWT_SECRET}
+  ssn:
+    secret: ${SSN_SECRET}
